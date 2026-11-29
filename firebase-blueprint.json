@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Pengguna marketplace dengan Role-Based Access Control (customer, seller, affiliator, super_admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["customer", "seller", "affiliator", "super_admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "photoUrl": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "DesignerProfile": {
+      "title": "DesignerProfile",
+      "description": "Profil kurasi rumah mode atau desainer terkenal beserta override komisi affiliator per desainer.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "brandName": { "type": "string" },
+        "designerName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "bio": { "type": "string" },
+        "originCity": { "type": "string" },
+        "specialty": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "suspended"] },
+        "featuredRank": { "type": "integer" },
+        "defaultCommissionPercent": { "type": "integer" },
+        "curatedNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "brandName", "designerName", "tagline", "bio", "originCity", "specialty", "avatarUrl", "bannerUrl", "status", "featuredRank", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Produk fashion eksklusif dari desainer terkurasi.",
+      "type": "object",
+      "properties": {
+        "designerId": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "designerName": { "type": "string" },
+        "brandName": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["Couture", "Ready-to-Wear", "Outerwear", "Evening", "Leather & Bags", "Footwear", "Accessories"] },
+        "description": { "type": "string" },
+        "materials": { "type": "string" },
+        "priceIdr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived", "moderation_hold"] },
+        "totalStock": { "type": "integer" },
+        "imageUrls": { "type": "array" },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "variants": { "type": "array" },
+        "sizeGuide": { "type": "object" },
+        "affiliateCommissionPercent": { "type": "integer" },
+        "commissionPercentOverride": { "type": "integer" },
+        "featured": { "type": "boolean" },
+        "moderationNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["designerId", "sellerUid", "designerName", "brandName", "title", "category", "description", "materials", "priceIdr", "status", "totalStock", "imageUrls", "sizes", "colors", "variants", "sizeGuide", "affiliateCommissionPercent", "featured", "createdAt", "updatedAt"]
+    },
+    "Cart": {
+      "title": "Cart",
+      "description": "Dokumen induk keranjang belanja milik customer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "Item produk dalam subkoleksi keranjang belanja customer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "designerId": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "title": { "type": "string" },
+        "brandName": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "selectedSize": { "type": "string" },
+        "selectedColor": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "unitPriceIdr": { "type": "integer" },
+        "affiliateCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "designerId", "sellerUid", "title", "brandName", "imageUrl", "selectedSize", "selectedColor", "quantity", "unitPriceIdr", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pesanan customer lengkap dengan alamat pengiriman, rincian biaya, atribusi affiliator, dan alur status pemenuhan.",
+      "type": "object",
+      "properties": {
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "shippingPhone": { "type": "string" },
+        "shippingAddress": { "type": "string" },
+        "shippingCity": { "type": "string" },
+        "postalCode": { "type": "string" },
+        "sellerUids": { "type": "array" },
+        "items": { "type": "array" },
+        "subtotalIdr": { "type": "integer" },
+        "shippingFeeIdr": { "type": "integer" },
+        "serviceFeeIdr": { "type": "integer" },
+        "totalIdr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending_payment", "paid", "confirmed", "packed", "processing", "shipped", "completed", "cancelled"] },
+        "affiliateCode": { "type": "string" },
+        "affiliateLinkId": { "type": "string" },
+        "affiliatorUid": { "type": "string" },
+        "affiliateCommissionPercent": { "type": "integer" },
+        "affiliateCommissionIdr": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerUid", "customerName", "recipientName", "shippingPhone", "shippingAddress", "shippingCity", "postalCode", "sellerUids", "items", "subtotalIdr", "shippingFeeIdr", "serviceFeeIdr", "totalIdr", "status", "createdAt", "updatedAt"]
+    },
+    "AffiliateLink": {
+      "title": "AffiliateLink",
+      "description": "Tautan dan kode referral affiliator untuk produk maupun koleksi desainer.",
+      "type": "object",
+      "properties": {
+        "affiliatorUid": { "type": "string" },
+        "code": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["product", "designer"] },
+        "productId": { "type": "string" },
+        "designerId": { "type": "string" },
+        "productTitle": { "type": "string" },
+        "commissionPercent": { "type": "integer" },
+        "clickCount": { "type": "integer" },
+        "conversionCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["affiliatorUid", "code", "targetType", "productTitle", "commissionPercent", "clickCount", "conversionCount", "active", "createdAt", "updatedAt"]
+    },
+    "AffiliateConversion": {
+      "title": "AffiliateConversion",
+      "description": "Catatan konversi komisi affiliator dengan status pending, eligible, dan paid.",
+      "type": "object",
+      "properties": {
+        "affiliateLinkId": { "type": "string" },
+        "affiliateCode": { "type": "string" },
+        "affiliatorUid": { "type": "string" },
+        "orderId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "productId": { "type": "string" },
+        "orderAmountIdr": { "type": "integer" },
+        "commissionPercent": { "type": "integer" },
+        "commissionIdr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "eligible", "paid", "void"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["affiliateLinkId", "affiliateCode", "affiliatorUid", "orderId", "customerUid", "productId", "orderAmountIdr", "commissionPercent", "commissionIdr", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Konfigurasi global marketplace termasuk komisi default affiliator.",
+      "type": "object",
+      "properties": {
+        "marketplaceName": { "type": "string" },
+        "defaultCommissionPercent": { "type": "integer" },
+        "featuredBannerHeadline": { "type": "string" },
+        "featuredSeasonLabel": { "type": "string" },
+        "curationMinimumPriceIdr": { "type": "integer" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["marketplaceName", "defaultCommissionPercent", "featuredBannerHeadline", "featuredSeasonLabel", "curationMinimumPriceIdr", "maintenanceMode", "updatedByUid", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Ulasan dan rating bintang (1-5) dari customer untuk produk pada pesanan berstatus selesai.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "productId": { "type": "string" },
+        "designerId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "verifiedPurchase": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "productId", "designerId", "customerUid", "customerName", "rating", "comment", "verifiedPurchase", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profil pengguna dan peran RBAC."
+    },
+    "/designer_profiles/{designerId}": {
+      "schema": { "$ref": "#/entities/DesignerProfile" },
+      "description": "Profil kurasi desainer dan brand."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Katalog produk fashion eksklusif dari desainer."
+    },
+    "/carts/{userId}": {
+      "schema": { "$ref": "#/entities/Cart" },
+      "description": "Keranjang belanja milik customer."
+    },
+    "/carts/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/CartItem" },
+      "description": "Item keranjang belanja dengan varian dan kode affiliator."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pesanan marketplace dengan alamat, biaya, daftar penjual, dan atribusi affiliator."
+    },
+    "/affiliate_links/{linkId}": {
+      "schema": { "$ref": "#/entities/AffiliateLink" },
+      "description": "Link dan kode referral affiliator untuk produk atau koleksi desainer."
+    },
+    "/affiliate_conversions/{conversionId}": {
+      "schema": { "$ref": "#/entities/AffiliateConversion" },
+      "description": "Catatan konversi komisi affiliator."
+    },
+    "/platform_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSetting" },
+      "description": "Pengaturan global platform Atelier Kurasi."
+    },
+    "/product_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Rating dan ulasan produk terverifikasi dari pesanan selesai."
+    }
+  }
+}

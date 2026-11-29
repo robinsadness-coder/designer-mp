@@ -1,0 +1,578 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'robinsadness@gmail.com';
+    }
+
+    function hasActiveUserDoc() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() ||
+             (hasActiveUserDoc() &&
+              currentUserDoc().role == 'super_admin' &&
+              currentUserDoc().accountStatus == 'active');
+    }
+
+    function isSeller() {
+      return isSignedIn() &&
+             hasActiveUserDoc() &&
+             currentUserDoc().role == 'seller' &&
+             currentUserDoc().accountStatus == 'active';
+    }
+
+    function isAffiliatorOrAdmin() {
+      return isSuperAdmin() ||
+             (hasActiveUserDoc() &&
+              currentUserDoc().role == 'affiliator' &&
+              currentUserDoc().accountStatus == 'active');
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.role in ['customer', 'seller', 'affiliator', 'super_admin'] &&
+             data.accountStatus in ['active', 'suspended'] &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDesignerProfile(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80 &&
+             data.designerName is string && data.designerName.size() >= 2 && data.designerName.size() <= 80 &&
+             data.tagline is string && data.tagline.size() <= 140 &&
+             data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 800 &&
+             data.originCity is string && data.originCity.size() >= 2 && data.originCity.size() <= 60 &&
+             data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 60 &&
+             data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+             data.bannerUrl is string && data.bannerUrl.size() <= 500 &&
+             data.status in ['pending', 'approved', 'suspended'] &&
+             data.featuredRank is int && data.featuredRank >= 0 && data.featuredRank <= 1000 &&
+             (!('defaultCommissionPercent' in data) || data.defaultCommissionPercent == null ||
+              (data.defaultCommissionPercent is int && data.defaultCommissionPercent >= 0 && data.defaultCommissionPercent <= 30)) &&
+             (!('curatedNote' in data) || (data.curatedNote is string && data.curatedNote.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduct(data) {
+      return data.designerId is string && isValidId(data.designerId) &&
+             data.sellerUid is string && data.sellerUid.size() >= 1 && data.sellerUid.size() <= 128 &&
+             data.designerName is string && data.designerName.size() >= 2 && data.designerName.size() <= 80 &&
+             data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.category in ['Couture', 'Ready-to-Wear', 'Outerwear', 'Evening', 'Leather & Bags', 'Footwear', 'Accessories'] &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
+             data.materials is string && data.materials.size() >= 2 && data.materials.size() <= 300 &&
+             data.priceIdr is int && data.priceIdr > 0 && data.priceIdr <= 2000000000 &&
+             data.status in ['active', 'archived', 'moderation_hold'] &&
+             data.totalStock is int && data.totalStock >= 0 && data.totalStock <= 100000 &&
+             data.imageUrls is list && data.imageUrls.size() >= 1 && data.imageUrls.size() <= 8 && data.imageUrls[0] is string &&
+             data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 10 && data.sizes[0] is string &&
+             data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 10 && data.colors[0] is string &&
+             data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 30 && data.variants[0] is map &&
+             data.sizeGuide is map && data.sizeGuide.size() <= 12 &&
+             data.affiliateCommissionPercent is int && data.affiliateCommissionPercent >= 0 && data.affiliateCommissionPercent <= 30 &&
+             (!('commissionPercentOverride' in data) || data.commissionPercentOverride == null ||
+              (data.commissionPercentOverride is int && data.commissionPercentOverride >= 0 && data.commissionPercentOverride <= 30)) &&
+             data.featured is bool &&
+             (!('moderationNote' in data) || (data.moderationNote is string && data.moderationNote.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCart(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCartItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.productId is string && isValidId(data.productId) &&
+             data.designerId is string && isValidId(data.designerId) &&
+             data.sellerUid is string && data.sellerUid.size() >= 1 && data.sellerUid.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80 &&
+             data.imageUrl is string && data.imageUrl.size() <= 500 &&
+             data.selectedSize is string && data.selectedSize.size() >= 1 && data.selectedSize.size() <= 20 &&
+             data.selectedColor is string && data.selectedColor.size() >= 1 && data.selectedColor.size() <= 40 &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 20 &&
+             data.unitPriceIdr is int && data.unitPriceIdr > 0 && data.unitPriceIdr <= 2000000000 &&
+             (!('affiliateCode' in data) || (data.affiliateCode is string && data.affiliateCode.size() <= 40)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data) {
+      return data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80 &&
+             data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 80 &&
+             data.shippingPhone is string && data.shippingPhone.size() >= 5 && data.shippingPhone.size() <= 30 &&
+             data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 300 &&
+             data.shippingCity is string && data.shippingCity.size() >= 2 && data.shippingCity.size() <= 80 &&
+             data.postalCode is string && data.postalCode.size() >= 3 && data.postalCode.size() <= 15 &&
+             data.sellerUids is list && data.sellerUids.size() >= 1 && data.sellerUids.size() <= 10 && data.sellerUids[0] is string &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 20 && data.items[0] is map &&
+             data.subtotalIdr is int && data.subtotalIdr >= 0 && data.subtotalIdr <= 2000000000 &&
+             data.shippingFeeIdr is int && data.shippingFeeIdr >= 0 && data.shippingFeeIdr <= 50000000 &&
+             data.serviceFeeIdr is int && data.serviceFeeIdr >= 0 && data.serviceFeeIdr <= 50000000 &&
+             data.totalIdr is int && data.totalIdr >= 0 && data.totalIdr <= 2000000000 &&
+             data.totalIdr == (data.subtotalIdr + data.shippingFeeIdr + data.serviceFeeIdr) &&
+             data.status in ['pending_payment', 'paid', 'confirmed', 'packed', 'processing', 'shipped', 'completed', 'cancelled'] &&
+             (!('affiliateCode' in data) || (data.affiliateCode is string && data.affiliateCode.size() <= 40)) &&
+             (!('affiliateLinkId' in data) || (data.affiliateLinkId is string && isValidId(data.affiliateLinkId))) &&
+             (!('affiliatorUid' in data) || (data.affiliatorUid is string && data.affiliatorUid.size() <= 128)) &&
+             (!('affiliateCommissionPercent' in data) || (data.affiliateCommissionPercent is int && data.affiliateCommissionPercent >= 0 && data.affiliateCommissionPercent <= 30)) &&
+             (!('affiliateCommissionIdr' in data) || (data.affiliateCommissionIdr is int && data.affiliateCommissionIdr >= 0 && data.affiliateCommissionIdr <= 600000000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAffiliateLink(data) {
+      return data.affiliatorUid is string && data.affiliatorUid.size() >= 1 && data.affiliatorUid.size() <= 128 &&
+             data.code is string && data.code.size() >= 3 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+             data.targetType in ['product', 'designer'] &&
+             (!('productId' in data) || data.productId is string && data.productId.size() <= 128) &&
+             (!('designerId' in data) || data.designerId is string && data.designerId.size() <= 128) &&
+             ((data.targetType == 'product' && ('productId' in data) && isValidId(data.productId)) ||
+              (data.targetType == 'designer' && ('designerId' in data) && isValidId(data.designerId))) &&
+             data.productTitle is string && data.productTitle.size() >= 2 && data.productTitle.size() <= 120 &&
+             data.commissionPercent is int && data.commissionPercent >= 0 && data.commissionPercent <= 30 &&
+             data.clickCount is int && data.clickCount >= 0 && data.clickCount <= 10000000 &&
+             data.conversionCount is int && data.conversionCount >= 0 && data.conversionCount <= 10000000 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAffiliateConversion(data) {
+      return data.affiliateLinkId is string && isValidId(data.affiliateLinkId) &&
+             data.affiliateCode is string && data.affiliateCode.size() >= 3 && data.affiliateCode.size() <= 32 &&
+             data.affiliatorUid is string && data.affiliatorUid.size() >= 1 && data.affiliatorUid.size() <= 128 &&
+             data.orderId is string && isValidId(data.orderId) &&
+             data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+             data.productId is string && data.productId.size() <= 128 &&
+             data.orderAmountIdr is int && data.orderAmountIdr >= 0 && data.orderAmountIdr <= 2000000000 &&
+             data.commissionPercent is int && data.commissionPercent >= 0 && data.commissionPercent <= 30 &&
+             data.commissionIdr is int && data.commissionIdr >= 0 && data.commissionIdr <= 600000000 &&
+             data.status in ['pending', 'eligible', 'paid', 'recorded', 'verified', 'paid_out', 'void'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.marketplaceName is string && data.marketplaceName.size() >= 2 && data.marketplaceName.size() <= 60 &&
+             data.defaultCommissionPercent is int && data.defaultCommissionPercent >= 0 && data.defaultCommissionPercent <= 30 &&
+             data.featuredBannerHeadline is string && data.featuredBannerHeadline.size() >= 2 && data.featuredBannerHeadline.size() <= 120 &&
+             data.featuredSeasonLabel is string && data.featuredSeasonLabel.size() >= 2 && data.featuredSeasonLabel.size() <= 60 &&
+             data.curationMinimumPriceIdr is int && data.curationMinimumPriceIdr >= 0 && data.curationMinimumPriceIdr <= 500000000 &&
+             data.maintenanceMode is bool &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProductReview(data) {
+      return data.orderId is string && isValidId(data.orderId) &&
+             data.productId is string && isValidId(data.productId) &&
+             data.designerId is string && data.designerId.size() <= 128 &&
+             data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 60 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 600 &&
+             data.verifiedPurchase is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. USERS COLLECTION (PII + RBAC Isolation) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'accountStatus', 'photoUrl', 'phone', 'city', 'createdAt', 'updatedAt']) &&
+                       isValidUser(incoming()) &&
+                       incoming().accountStatus == 'active' &&
+                       (incoming().role in ['customer', 'seller', 'affiliator'] ||
+                        (incoming().role == 'super_admin' && isBootstrappedSuperAdmin()));
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == userId &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phone', 'city', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'accountStatus', 'updatedAt']))
+                       );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- 2. DESIGNER PROFILES COLLECTION ---
+    match /designer_profiles/{designerId} {
+      allow get: if isSignedIn() && isValidId(designerId) &&
+                    (existing().status == 'approved' || existing().ownerUid == request.auth.uid || isSuperAdmin());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'approved' || resource.data.ownerUid == request.auth.uid || isSuperAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(designerId) &&
+                       incoming().keys().hasAll(['ownerUid', 'brandName', 'designerName', 'tagline', 'bio', 'originCity', 'specialty', 'avatarUrl', 'bannerUrl', 'status', 'featuredRank', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'brandName', 'designerName', 'tagline', 'bio', 'originCity', 'specialty', 'avatarUrl', 'bannerUrl', 'status', 'featuredRank', 'defaultCommissionPercent', 'curatedNote', 'createdAt', 'updatedAt']) &&
+                       isValidDesignerProfile(incoming()) &&
+                       (
+                         (isSeller() &&
+                          incoming().ownerUid == request.auth.uid &&
+                          incoming().status == 'pending' &&
+                          incoming().featuredRank == 0 &&
+                          !('defaultCommissionPercent' in incoming()) &&
+                          !('curatedNote' in incoming())) ||
+                         isSuperAdmin()
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(designerId) &&
+                       isValidDesignerProfile(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().ownerUid == request.auth.uid &&
+                          isSeller() &&
+                          incoming().status == existing().status &&
+                          incoming().featuredRank == existing().featuredRank &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['brandName', 'designerName', 'tagline', 'bio', 'originCity', 'specialty', 'avatarUrl', 'bannerUrl', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'featuredRank', 'defaultCommissionPercent', 'curatedNote', 'brandName', 'designerName', 'tagline', 'bio', 'originCity', 'specialty', 'avatarUrl', 'bannerUrl', 'updatedAt']))
+                       );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- 3. PRODUCTS COLLECTION ---
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) &&
+                    (existing().status == 'active' || existing().sellerUid == request.auth.uid || isSuperAdmin());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'active' || resource.data.sellerUid == request.auth.uid || isSuperAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(productId) &&
+                       incoming().keys().hasAll(['designerId', 'sellerUid', 'designerName', 'brandName', 'title', 'category', 'description', 'materials', 'priceIdr', 'status', 'totalStock', 'imageUrls', 'sizes', 'colors', 'variants', 'sizeGuide', 'affiliateCommissionPercent', 'featured', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['designerId', 'sellerUid', 'designerName', 'brandName', 'title', 'category', 'description', 'materials', 'priceIdr', 'status', 'totalStock', 'imageUrls', 'sizes', 'colors', 'variants', 'sizeGuide', 'affiliateCommissionPercent', 'commissionPercentOverride', 'featured', 'moderationNote', 'createdAt', 'updatedAt']) &&
+                       isValidProduct(incoming()) &&
+                       exists(/databases/$(database)/documents/designer_profiles/$(incoming().designerId)) &&
+                       (
+                         (isSeller() &&
+                          incoming().sellerUid == request.auth.uid &&
+                          get(/databases/$(database)/documents/designer_profiles/$(incoming().designerId)).data.ownerUid == request.auth.uid &&
+                          incoming().status in ['active', 'archived'] &&
+                          incoming().featured == false &&
+                          !('commissionPercentOverride' in incoming()) &&
+                          !('moderationNote' in incoming())) ||
+                         isSuperAdmin()
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(productId) &&
+                       isValidProduct(incoming()) &&
+                       incoming().designerId == existing().designerId &&
+                       incoming().sellerUid == existing().sellerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().sellerUid == request.auth.uid &&
+                          isSeller() &&
+                          existing().status != 'moderation_hold' &&
+                          incoming().status in ['active', 'archived'] &&
+                          incoming().featured == existing().featured &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['designerName', 'brandName', 'title', 'category', 'description', 'materials', 'priceIdr', 'status', 'totalStock', 'imageUrls', 'sizes', 'colors', 'variants', 'sizeGuide', 'affiliateCommissionPercent', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'featured', 'moderationNote', 'affiliateCommissionPercent', 'commissionPercentOverride', 'title', 'category', 'priceIdr', 'totalStock', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(productId) &&
+                       (existing().sellerUid == request.auth.uid || isSuperAdmin());
+    }
+
+    // --- 4. CARTS & CART ITEMS ---
+    match /carts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'updatedAt']) &&
+                       incoming().userId == request.auth.uid &&
+                       isValidCart(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidCart(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /items/{itemId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(itemId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(itemId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'productId', 'designerId', 'sellerUid', 'title', 'brandName', 'imageUrl', 'selectedSize', 'selectedColor', 'quantity', 'unitPriceIdr', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'productId', 'designerId', 'sellerUid', 'title', 'brandName', 'imageUrl', 'selectedSize', 'selectedColor', 'quantity', 'unitPriceIdr', 'affiliateCode', 'createdAt', 'updatedAt']) &&
+                         isValidCartItem(incoming()) &&
+                         exists(/databases/$(database)/documents/products/$(incoming().productId)) &&
+                         get(/databases/$(database)/documents/products/$(incoming().productId)).data.status == 'active' &&
+                         incoming().unitPriceIdr == get(/databases/$(database)/documents/products/$(incoming().productId)).data.priceIdr;
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(itemId) &&
+                         request.auth.uid == userId &&
+                         isValidCartItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().productId == existing().productId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'selectedSize', 'selectedColor', 'affiliateCode', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(itemId) && request.auth.uid == userId;
+      }
+    }
+
+    // --- 5. ORDERS COLLECTION ---
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) &&
+                    (existing().customerUid == request.auth.uid ||
+                     request.auth.uid in existing().sellerUids ||
+                     isSuperAdmin());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.customerUid == request.auth.uid ||
+                      request.auth.uid in resource.data.sellerUids ||
+                      isSuperAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().customerUid == request.auth.uid &&
+                       incoming().status in ['pending_payment', 'confirmed'] &&
+                       incoming().keys().hasAll(['customerUid', 'customerName', 'recipientName', 'shippingPhone', 'shippingAddress', 'shippingCity', 'postalCode', 'sellerUids', 'items', 'subtotalIdr', 'shippingFeeIdr', 'serviceFeeIdr', 'totalIdr', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['customerUid', 'customerName', 'recipientName', 'shippingPhone', 'shippingAddress', 'shippingCity', 'postalCode', 'sellerUids', 'items', 'subtotalIdr', 'shippingFeeIdr', 'serviceFeeIdr', 'totalIdr', 'status', 'affiliateCode', 'affiliateLinkId', 'affiliatorUid', 'affiliateCommissionPercent', 'affiliateCommissionIdr', 'createdAt', 'updatedAt']) &&
+                       isValidOrder(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming()) &&
+                       incoming().customerUid == existing().customerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status != 'completed' &&
+                       existing().status != 'cancelled' &&
+                       (
+                         (existing().customerUid == request.auth.uid &&
+                          ((existing().status == 'pending_payment' && incoming().status in ['paid', 'confirmed', 'cancelled']) ||
+                           (existing().status == 'shipped' && incoming().status == 'completed')) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (request.auth.uid in existing().sellerUids &&
+                          isSeller() &&
+                          incoming().status in ['confirmed', 'packed', 'processing', 'shipped', 'completed'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- 6. AFFILIATE LINKS COLLECTION ---
+    match /affiliate_links/{linkId} {
+      allow get: if isSignedIn() && isValidId(linkId) &&
+                    (existing().active == true || existing().affiliatorUid == request.auth.uid || isSuperAdmin());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.active == true || resource.data.affiliatorUid == request.auth.uid || isSuperAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(linkId) &&
+                       isAffiliatorOrAdmin() &&
+                       incoming().affiliatorUid == request.auth.uid &&
+                       incoming().clickCount == 0 &&
+                       incoming().conversionCount == 0 &&
+                       incoming().keys().hasAll(['affiliatorUid', 'code', 'targetType', 'productTitle', 'commissionPercent', 'clickCount', 'conversionCount', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['affiliatorUid', 'code', 'targetType', 'productId', 'designerId', 'productTitle', 'commissionPercent', 'clickCount', 'conversionCount', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidAffiliateLink(incoming()) &&
+                       ((incoming().targetType == 'product' && exists(/databases/$(database)/documents/products/$(incoming().productId))) ||
+                        (incoming().targetType == 'designer' && exists(/databases/$(database)/documents/designer_profiles/$(incoming().designerId))));
+
+      allow update: if isSignedIn() &&
+                       isValidId(linkId) &&
+                       isValidAffiliateLink(incoming()) &&
+                       incoming().affiliatorUid == existing().affiliatorUid &&
+                       incoming().targetType == existing().targetType &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().affiliatorUid == request.auth.uid &&
+                          isAffiliatorOrAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])) ||
+                         (existing().active == true &&
+                          incoming().clickCount == existing().clickCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['clickCount', 'updatedAt'])) ||
+                         (existing().active == true &&
+                          incoming().conversionCount == existing().conversionCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['conversionCount', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'commissionPercent', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(linkId) &&
+                       (existing().affiliatorUid == request.auth.uid || isSuperAdmin());
+    }
+
+    // --- 7. AFFILIATE CONVERSIONS COLLECTION ---
+    match /affiliate_conversions/{conversionId} {
+      allow get: if isSignedIn() && isValidId(conversionId) &&
+                    (existing().affiliatorUid == request.auth.uid ||
+                     existing().customerUid == request.auth.uid ||
+                     isSuperAdmin());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.affiliatorUid == request.auth.uid ||
+                      resource.data.customerUid == request.auth.uid ||
+                      isSuperAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(conversionId) &&
+                       incoming().customerUid == request.auth.uid &&
+                       incoming().status in ['pending', 'recorded'] &&
+                       incoming().keys().hasAll(['affiliateLinkId', 'affiliateCode', 'affiliatorUid', 'orderId', 'customerUid', 'productId', 'orderAmountIdr', 'commissionPercent', 'commissionIdr', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['affiliateLinkId', 'affiliateCode', 'affiliatorUid', 'orderId', 'customerUid', 'productId', 'orderAmountIdr', 'commissionPercent', 'commissionIdr', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidAffiliateConversion(incoming()) &&
+                       exists(/databases/$(database)/documents/affiliate_links/$(incoming().affiliateLinkId)) &&
+                       existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+
+      allow update: if isSuperAdmin() &&
+                       isValidId(conversionId) &&
+                       isValidAffiliateConversion(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- 8. PLATFORM SETTINGS COLLECTION ---
+    match /platform_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin() &&
+                       isValidId(settingId) &&
+                       incoming().keys().hasAll(['marketplaceName', 'defaultCommissionPercent', 'featuredBannerHeadline', 'featuredSeasonLabel', 'curationMinimumPriceIdr', 'maintenanceMode', 'updatedByUid', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['marketplaceName', 'defaultCommissionPercent', 'featuredBannerHeadline', 'featuredSeasonLabel', 'curationMinimumPriceIdr', 'maintenanceMode', 'updatedByUid', 'updatedAt']) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidPlatformSettings(incoming());
+
+      allow update: if isSuperAdmin() &&
+                       isValidId(settingId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidPlatformSettings(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['marketplaceName', 'defaultCommissionPercent', 'featuredBannerHeadline', 'featuredSeasonLabel', 'curationMinimumPriceIdr', 'maintenanceMode', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- 9. PRODUCT REVIEWS COLLECTION (Verified Completed-Order Buyers) ---
+    match /product_reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       incoming().keys().hasAll(['orderId', 'productId', 'designerId', 'customerUid', 'customerName', 'rating', 'comment', 'verifiedPurchase', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['orderId', 'productId', 'designerId', 'customerUid', 'customerName', 'rating', 'comment', 'verifiedPurchase', 'createdAt', 'updatedAt']) &&
+                       isValidProductReview(incoming()) &&
+                       reviewId == ('rev_' + incoming().orderId + '_' + incoming().productId) &&
+                       incoming().customerUid == request.auth.uid &&
+                       incoming().verifiedPurchase == true &&
+                       exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+                       get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerUid == request.auth.uid &&
+                       get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'completed' &&
+                       exists(/databases/$(database)/documents/products/$(incoming().productId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       existing().customerUid == request.auth.uid &&
+                       isValidProductReview(incoming()) &&
+                       incoming().orderId == existing().orderId &&
+                       incoming().productId == existing().productId &&
+                       incoming().designerId == existing().designerId &&
+                       incoming().customerUid == existing().customerUid &&
+                       incoming().verifiedPurchase == existing().verifiedPurchase &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'customerName', 'updatedAt']);
+
+      allow delete: if isSuperAdmin();
+    }
+  }
+}

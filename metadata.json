@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Kurasi",
+  "description": "Marketplace kurasi eksklusif produk fashion dari desainer terkenal dengan dukungan RBAC, katalog editorial, dashboard seller, dan panel super admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
